@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <script src="/config.js"></script>
-  <link rel="stylesheet" href="/css/responsive.css?v=floating-glass-nav-v1">
+  <link rel="stylesheet" href="/css/responsive.css?v=navy-ui-v2">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <title>Notifications - DataSell</title>
   <style>
@@ -46,7 +46,7 @@
       margin-bottom: 1rem; 
       box-shadow: 0 4px 12px rgba(0,0,0,0.08);
       transition: all 0.3s ease;
-      border-left: 5px solid #6c63ff;
+      border-left: 5px solid #102b4e;
       position: relative;
       overflow: hidden;
     }
@@ -159,13 +159,13 @@
 
     /* Dark Mode Styles */
     body.dark-mode {
-        background-color: #09082b;
+        background-color: #0b1f3a;
         color: #e0e0e0;
     }
 
     body.dark-mode .app-header {
-        background: #0d0b2f;
-        border-bottom-color: #1a1841;
+        background: #0b1f3a;
+        border-bottom-color: #102b4e;
     }
 
     body.dark-mode .app-title {
@@ -173,8 +173,8 @@
     }
 
     body.dark-mode .notif-card {
-        background-color: #1a1841;
-        border-color: #2a2855;
+        background-color: #102b4e;
+        border-color: #294766;
         color: #e0e0e0;
     }
 
@@ -191,7 +191,7 @@
     }
 
   </style>
-    <link rel="stylesheet" href="/css/floating-bottom-nav.css?v=4">
+    <link rel="stylesheet" href="/css/floating-bottom-nav.css?v=navy-ui-v2">
 </head>
 <body>
   <header class="app-header">
@@ -272,7 +272,7 @@
       const header = document.querySelector('.app-header');
       if (header) {
         if (isDarkMode) {
-          header.style.borderBottomColor = '#1a1841';
+          header.style.borderBottomColor = '#102b4e';
         } else {
           header.style.borderBottomColor = '#e9ecef';
         }

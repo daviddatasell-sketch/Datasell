@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="/css/responsive.css?v=floating-glass-nav-v1">
+    <link rel="stylesheet" href="/css/responsive.css?v=navy-ui-v2">
     <link rel="stylesheet" href="/css/session-timeout.css">
     <title>Orders - DataSell</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
-    --primary-color: #6c63ff;
+    --primary-color: #102b4e;
     --light-bg: #f8f9fa;
     --card-radius: 12px;
     --transition: all 0.3s ease;
@@ -71,7 +71,7 @@ body {
     background-color: var(--primary-color);
     color: white;
     border: 2px solid white;
-    box-shadow: 0 2px 8px rgba(108, 99, 255, 0.2);
+    box-shadow: 0 2px 8px rgba(16, 43, 78,  0.2);
     overflow: hidden;
     background-size: cover;
     background-position: center;
@@ -121,7 +121,7 @@ body {
 
 .search-input-group:focus-within {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px rgba(108, 99, 255, 0.1);
+    box-shadow: 0 0 0 3px rgba(16, 43, 78,  0.1);
     background: white;
 }
 
@@ -583,13 +583,13 @@ body {
 
 /* Dark Mode Styles */
 body.dark-mode {
-    background-color: #09082b;
+    background-color: #0b1f3a;
     color: #e0e0e0;
 }
 
 body.dark-mode .app-header {
-    background: #0d0b2f;
-    border-bottom-color: #1a1841;
+    background: #0b1f3a;
+    border-bottom-color: #102b4e;
 }
 
 body.dark-mode .app-title {
@@ -598,16 +598,16 @@ body.dark-mode .app-title {
 
 body.dark-mode .card,
 body.dark-mode .modal-content {
-    background-color: #1a1841;
-    border-color: #2a2855;
+    background-color: #102b4e;
+    border-color: #294766;
     color: #e0e0e0;
 }
 
 body.dark-mode .form-control,
 body.dark-mode .form-select,
 body.dark-mode textarea {
-    background-color: #0d0b2f;
-    border-color: #2a2855;
+    background-color: #0b1f3a;
+    border-color: #294766;
     color: #e0e0e0;
 }
 
@@ -617,29 +617,29 @@ body.dark-mode .form-control::placeholder {
 
 body.dark-mode .form-control:focus,
 body.dark-mode .form-select:focus {
-    background-color: #0d0b2f;
-    border-color: #6c63ff;
+    background-color: #0b1f3a;
+    border-color: #102b4e;
     color: #e0e0e0;
 }
 
 body.dark-mode .table {
     color: #e0e0e0;
-    border-color: #2a2855;
+    border-color: #294766;
 }
 
 body.dark-mode .table thead th {
-    background-color: #131029;
+    background-color: #0b1f3a;
     color: #e0e0e0;
-    border-color: #2a2855;
+    border-color: #294766;
 }
 
 body.dark-mode .table tbody tr:hover {
-    background-color: #1a1841;
+    background-color: #102b4e;
 }
 
 body.dark-mode .btn-primary {
-    background-color: #6c63ff;
-    border-color: #6c63ff;
+    background-color: #102b4e;
+    border-color: #102b4e;
 }
 
 body.dark-mode .text-muted {
@@ -647,15 +647,15 @@ body.dark-mode .text-muted {
 }
 
 body.dark-mode .badge {
-    background-color: #6c63ff;
+    background-color: #102b4e;
 }
 
 body.dark-mode hr {
-    border-color: #2a2855;
+    border-color: #294766;
 }
 
 </style>
-    <link rel="stylesheet" href="/css/floating-bottom-nav.css?v=4">
+    <link rel="stylesheet" href="/css/floating-bottom-nav.css?v=navy-ui-v2">
 </head>
 <body>
     <!-- Header -->
@@ -1004,7 +1004,7 @@ body.dark-mode hr {
             const header = document.querySelector('.app-header');
             if (header) {
                 if (isDarkMode) {
-                    header.style.borderBottomColor = '#1a1841';
+                    header.style.borderBottomColor = '#102b4e';
                 } else {
                     header.style.borderBottomColor = '#e9ecef';
                 }
