@@ -2348,10 +2348,13 @@ document.addEventListener('DOMContentLoaded', function() {
           const smsSummary = sms
             ? `SMS: ${sms.sent} sent, ${sms.failed} failed, ${sms.missingPhone} missing phone, ${sms.invalidPhone} invalid phone.`
             : 'SMS delivery status was not returned.';
+          const smsErrors = sms?.errors?.length
+            ? ` SMS provider details: ${sms.errors.map(({ reason, count }) => `${reason} (${count})`).join('; ')}.`
+            : '';
           const smsHadFailures = !sms || sms.failed > 0 || Boolean(sms.error);
           Swal.fire({
             title: smsHadFailures ? 'Notification sent with SMS issues' : 'Success!',
-            text: `In-app and push notifications were processed. ${smsSummary}${sms?.error ? ` ${sms.error}.` : ''}`,
+            text: `In-app and push notifications were processed. ${smsSummary}${sms?.error ? ` ${sms.error}.` : ''}${smsErrors}`,
             icon: smsHadFailures ? 'warning' : 'success'
           });
           // Reset form

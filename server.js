@@ -2213,12 +2213,20 @@ app.post('/api/send-notification', requireAdmin, async (req, res) => {
       smsDelivery.error = 'SMS provider credentials are not configured';
       console.error('Admin notification SMS skipped: WIGAL_API_KEY and/or WIGAL_USERNAME is missing');
     } else {
+      const smsFailureCounts = new Map();
       smsDelivery = await sendSmsToUsers(users, smsMessage, sendProviderSms, {
         concurrency: 8,
         onFailure: (userId, error) => {
           console.error('Admin notification SMS failed for user:', userId, error?.message || error);
+          const reason = String(error?.message || 'Unknown SMS provider error')
+            .replace(/\+?\d[\d\s().-]{7,}\d/g, '[phone number]')
+            .slice(0, 200);
+          smsFailureCounts.set(reason, (smsFailureCounts.get(reason) || 0) + 1);
         }
       });
+      if (smsFailureCounts.size) {
+        smsDelivery.errors = Array.from(smsFailureCounts, ([reason, count]) => ({ reason, count }));
+      }
     }
 
     res.json({
