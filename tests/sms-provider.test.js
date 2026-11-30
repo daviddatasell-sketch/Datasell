@@ -21,15 +21,40 @@ test('sends Frog SMS with the configured sender and authentication headers', asy
   assert.equal(request.url, 'https://frogapi.wigal.com.gh/api/v3/sms/send');
   assert.deepEqual(request.payload, {
     senderid: 'Datasellgh',
-    destination: '0241234567',
-    msgid: request.payload.msgid,
+    destinations: [{
+      destination: '0241234567',
+      msgid: request.payload.destinations[0].msgid
+    }],
     message: 'Test message',
     smstype: 'text'
   });
-  assert.match(request.payload.msgid, /^[0-9a-f-]{36}$/i);
+  assert.match(request.payload.destinations[0].msgid, /^[0-9a-f-]{36}$/i);
   assert.equal(request.options.headers['API-KEY'], 'test-key');
   assert.equal(request.options.headers.USERNAME, 'test-user');
   assert.equal(request.options.timeout, 15000);
+});
+
+test('reports provider error details without exposing credentials', async () => {
+  const apiKey = 'test-secret-key';
+  const username = 'test-user';
+  const httpClient = {
+    async post() {
+      const error = new Error('Request failed with status code 400');
+      error.response = {
+        status: 400,
+        data: { message: `Invalid credentials ${apiKey} ${username}` }
+      };
+      throw error;
+    }
+  };
+
+  await assert.rejects(
+    sendSms('0241234567', 'Test message', { apiKey, username, httpClient }),
+    error => {
+      assert.equal(error.message, 'Frog SMS request failed (HTTP 400): Invalid credentials [redacted] [redacted]');
+      return true;
+    }
+  );
 });
 
 test('requires both Frog credentials before making a request', async () => {
