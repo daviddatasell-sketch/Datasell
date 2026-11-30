@@ -7,7 +7,7 @@ console.log('══════════════════════�
 console.log(`⏰ Time: ${new Date().toISOString()}`);
 console.log(`📝 Node Version: ${process.version}`);
 console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
-console.log('🔴 NOTE: DATAMART SYNC IS DISABLED FOR STABILITY');
+console.log('🔄 DataMart status sync is enabled for active authenticated orders');
 console.log('═══════════════════════════════════════════════════════════\n');
 
 // Check required environment variables
@@ -24,7 +24,8 @@ const requiredEnvVars = [
   'FIREBASE_CLIENT_EMAIL',
   'FIREBASE_CLIENT_ID',
   'FIREBASE_CLIENT_CERT_URL',
-  'DATAHUB_API_KEY'
+  'DATAMART_API_KEY',
+  'DATAMART_WEBHOOK_SECRET'
 ];
 
 console.log('🔍 Checking environment variables...');
@@ -54,7 +55,13 @@ const userAPIRoutes = require('./api/user-routes');
 const { validatePhoneSignup, validatePhoneOrder, logBlockedPhoneAttempt } = require('./phone-blocking-system');
 const { validateGhanianPhone, toInternationalFormat } = require('./ghana-phone-validator');
 const { sendSms: sendProviderSms } = require('./sms-provider');
-const { shouldUseDataHub, shouldUseDataMart, mapNetworkToDataHub, purchaseViaDataHub, parseDataHubWebhook } = require('./datahub-integration');
+const {
+  mapNetworkToDataMart,
+  purchaseViaDataMart,
+  verifyDataMartNumber,
+  checkDataMartOrderStatus,
+  normalizeDataMartStatus
+} = require('./datamart-integration');
 // rate limiting removed per request
 
 const app = express();
@@ -178,6 +185,7 @@ async function sendSmsToUser(userId, phoneFallback, message) {
       return;
     }
 
+    console.log(`📱 [FROG-SMS] Sending SMS to ${phone} for user ${userId}`);
     await sendProviderSms(phone, message);
     console.log(`✅ [FROG-SMS] SMS accepted for processing for ${phone}`);
   } catch (err) {
@@ -188,7 +196,6 @@ async function sendSmsToUser(userId, phoneFallback, message) {
     });
   }
 }
-console.log('Loaded environment variables:', process.env);
 
 // Initialize Firebase Admin SYNCHRONOUSLY (required before using admin.database())
 console.log('🔄 Initializing Firebase Admin (CRITICAL - must happen first)...');
@@ -435,7 +442,12 @@ app.use('/api/paystack/webhook', express.raw({ type: 'application/json', limit: 
 });
 
 // Now parse JSON for all other routes AFTER the webhook middleware
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, res, buffer) => {
+    req.rawBody = buffer.toString('utf8');
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Enhanced session configuration with Firebase persistence
@@ -556,7 +568,7 @@ app.use((req, res, next) => {
     '/config.js'
   ];
 
-  if (publicRoutes.includes(req.path)) {
+  if (publicRoutes.includes(req.path) || (req.path === '/' && req.method === 'POST')) {
     return next();
   }
 
@@ -594,7 +606,7 @@ app.use((req, res, next) => {
   const origin = req.get('origin');
   
   // Skip domain check for health endpoints, webhooks and lightweight config
-  if (req.path === '/api/health' || req.path === '/api/ping' || req.path === '/api/paystack/webhook' || req.path === '/api/hubnet-webhook' || req.path === '/api/datamart-webhook' || req.path === '/config.js') {
+  if (req.path === '/api/health' || req.path === '/api/ping' || req.path === '/api/paystack/webhook' || req.path === '/api/hubnet-webhook' || req.path === '/api/datamart-webhook' || (req.path === '/' && req.method === 'POST') || req.path === '/config.js') {
     return next();
   }
   
@@ -727,9 +739,15 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'home.html'));
 });
 
+function sendAuthenticatedPage(res, filename) {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  res.sendFile(path.join(__dirname, 'public', filename));
+}
+
 app.get('/dashboard', requireAuth, (req, res) => {
-  // Serve authenticated dashboard to logged-in users
-  res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
+  sendAuthenticatedPage(res, 'dashboard.html');
 });
 
 app.get('/api-dashboard', requireAuth, (req, res) => {
@@ -756,24 +774,23 @@ app.get('/forgot-password', (req, res) => {
 });
 
 app.get('/purchase', requireAuth, (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'purchase.html'));
+  sendAuthenticatedPage(res, 'purchase.html');
 });
 
 app.get('/wallet', requireAuth, (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'wallet.html'));
+  sendAuthenticatedPage(res, 'wallet.html');
 });
 
 app.get('/orders', requireAuth, (req, res) => {
-  // Serve the orders page (replaced with new content)
-  res.sendFile(path.join(__dirname, 'public', 'orders.html'));
+  sendAuthenticatedPage(res, 'orders.html');
 });
 
 app.get('/notifications', requireAuth, (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'notifications.html'));
+  sendAuthenticatedPage(res, 'notifications.html');
 });
 
 app.get('/profile', requireAuth, (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'profile.html'));
+  sendAuthenticatedPage(res, 'profile.html');
 });
 
 app.get('/admin-login', (req, res) => {
@@ -2457,6 +2474,58 @@ app.get('/api/wallet/balance', requireAuth, async (req, res) => {
   }
 });
 
+const recentDatamartVerifications = [];
+app.post('/api/verify-number', requireAuth, async (req, res) => {
+  const phone = validateGhanianPhone(req.body?.phoneNumber);
+  if (!phone.valid) {
+    return res.status(400).json({ success: false, error: phone.error });
+  }
+
+  const now = Date.now();
+  while (recentDatamartVerifications.length && now - recentDatamartVerifications[0] >= 60000) {
+    recentDatamartVerifications.shift();
+  }
+  if (recentDatamartVerifications.length >= 2) {
+    const retryAfter = Math.ceil((60000 - (now - recentDatamartVerifications[0])) / 1000);
+    return res.status(429).json({
+      success: false,
+      error: 'Number verification is limited to 2 checks per minute. Please retry shortly.',
+      code: 'RATE_LIMIT_EXCEEDED',
+      retryAfter
+    });
+  }
+
+  recentDatamartVerifications.push(now);
+  try {
+    const response = await verifyDataMartNumber(phone.normalized);
+    if (response?.status !== 'success' || !response.data) {
+      return res.status(502).json({
+        success: false,
+        error: response?.message || 'DataMart returned an invalid verification response.'
+      });
+    }
+
+    res.json({ success: true, data: response.data });
+  } catch (error) {
+    const status = error.response?.status === 429
+      ? 429
+      : error.response?.status === 503
+        ? 503
+        : 502;
+    const providerError = error.response?.data || {};
+    console.error('DataMart number verification failed:', {
+      status: error.response?.status,
+      code: providerError.code
+    });
+    res.status(status).json({
+      success: false,
+      error: providerError.message || 'Unable to verify this number right now. Please try again.',
+      code: providerError.code,
+      retryAfter: providerError.retryAfter
+    });
+  }
+});
+
 // Enhanced Get wallet transactions
 app.get('/api/wallet/transactions', requireAuth, async (req, res) => {
   try {
@@ -2524,6 +2593,48 @@ app.get('/api/wallet/transactions', requireAuth, async (req, res) => {
 });
 
 // Enhanced Get user orders
+async function syncRecentDatamartOrders(transactions) {
+  const recentActive = Object.entries(transactions)
+    .filter(([, transaction]) => {
+      const status = String(transaction.datamartStatus || transaction.status || '').toLowerCase();
+      const isActive = ['pending', 'waiting', 'processing', 'accepted'].includes(status);
+      const hasReference = transaction.datamartOrderReference || transaction.orderReference;
+      const checkedAt = Date.parse(transaction.datamartStatusCheckedAt || '');
+      return isActive && hasReference && (!checkedAt || Date.now() - checkedAt >= 30000);
+    })
+    .sort((a, b) => new Date(b[1].timestamp || 0) - new Date(a[1].timestamp || 0))
+    .slice(0, 5);
+
+  await Promise.all(recentActive.map(async ([id, transaction]) => {
+    const transactionRef = admin.database().ref(`transactions/${id}`);
+    try {
+      const response = await checkDataMartOrderStatus(
+        transaction.datamartOrderReference || transaction.orderReference
+      );
+      const status = normalizeDataMartStatus(response?.data?.orderStatus || response?.data?.status);
+      const now = new Date().toISOString();
+      if (response?.status !== 'success' || !status) {
+        throw new Error('DataMart returned an invalid order status response');
+      }
+
+      await transactionRef.update({
+        status,
+        datamartStatus: status,
+        datamartStatusCheckedAt: now,
+        datamartUpdatedAt: response.data.updatedAt || now,
+        lastSyncedAt: now
+      });
+      transaction.status = status;
+      transaction.datamartStatus = status;
+      transaction.datamartStatusCheckedAt = now;
+      transaction.datamartUpdatedAt = response.data.updatedAt || now;
+    } catch (error) {
+      await transactionRef.update({ datamartStatusCheckedAt: new Date().toISOString() });
+      console.error(`DataMart status refresh failed for order ${id}:`, error.response?.status || error.message);
+    }
+  }));
+}
+
 app.get('/api/orders', requireAuth, async (req, res) => {
   try {
     const userId = req.session.user.uid;
@@ -2540,6 +2651,7 @@ app.get('/api/orders', requireAuth, async (req, res) => {
         .once('value');
 
       const transactions = transactionsSnapshot.val() || {};
+      await syncRecentDatamartOrders(transactions);
 
       // Format transactions as orders
       const orders = Object.entries(transactions)
@@ -2550,7 +2662,11 @@ app.get('/api/orders', requireAuth, async (req, res) => {
           phoneNumber: transaction.phoneNumber || '',
           amount: transaction.amount || 0,
           volume: transaction.volume || '0MB',
-          status: transaction.status || 'processing',
+          status: transaction.datamartStatus || transaction.status || 'processing',
+          datamartStatus: transaction.datamartStatus || null,
+          datamartOrderReference: transaction.datamartOrderReference || transaction.orderReference || null,
+          datamartTransactionId: transaction.datamartTransactionId || null,
+          provider: transaction.datamartOrderReference || transaction.datamartTransactionId ? 'datamart' : null,
           reference: transaction.reference || '',
           orderId: transaction.orderId || null,
           transactionId: transaction.transactionId || transaction.datamartTransactionId || transaction.hubnetTransactionId || '',
@@ -2588,8 +2704,11 @@ app.get('/api/orders', requireAuth, async (req, res) => {
       const allTransactions = allTransactionsSnapshot.val() || {};
 
       // Filter transactions for current user
-      const orders = Object.entries(allTransactions)
-        .filter(([id, transaction]) => transaction.userId === userId)
+      const userTransactions = Object.fromEntries(
+        Object.entries(allTransactions).filter(([, transaction]) => transaction.userId === userId)
+      );
+      await syncRecentDatamartOrders(userTransactions);
+      const orders = Object.entries(userTransactions)
         .map(([id, transaction]) => ({
           id,
           packageName: transaction.packageName || 'Data Package',
@@ -2597,7 +2716,11 @@ app.get('/api/orders', requireAuth, async (req, res) => {
           phoneNumber: transaction.phoneNumber || '',
           amount: transaction.amount || 0,
           volume: transaction.volume || '0MB',
-          status: transaction.status || 'processing',
+          status: transaction.datamartStatus || transaction.status || 'processing',
+          datamartStatus: transaction.datamartStatus || null,
+          datamartOrderReference: transaction.datamartOrderReference || transaction.orderReference || null,
+          datamartTransactionId: transaction.datamartTransactionId || null,
+          provider: transaction.datamartOrderReference || transaction.datamartTransactionId ? 'datamart' : null,
           reference: transaction.reference || '',
           orderId: transaction.orderId || null,
           transactionId: transaction.transactionId || transaction.datamartTransactionId || transaction.hubnetTransactionId || '',
@@ -3262,18 +3385,6 @@ app.get('/payment-confirmation', (req, res) => {
 // ENHANCED DATA PURCHASE ROUTES
 // ====================
 
-// Helper function to map internal network names to DataMart network identifiers
-function mapNetworkToDataMart(network) {
-  const networkMap = {
-    'mtn': 'YELLO',
-    'at': 'AT_PREMIUM',
-    'airteltigo': 'AT_PREMIUM',
-    'vodafone': 'TELECEL',
-    'telecel': 'TELECEL'
-  };
-  return networkMap[network?.toLowerCase()] || network?.toUpperCase();
-}
-
 // Helper function to check if DataMart error is due to provider balance or stock
 function isProviderBalanceError(datamartData) {
   if (!datamartData) return false;
@@ -3636,7 +3747,136 @@ app.get('/api/datamart-webhook', (req, res) => {
   });
 });
 
-app.post('/api/datamart-webhook', async (req, res) => {
+async function findDatamartTransaction(data) {
+  const transactionsRef = admin.database().ref('transactions');
+  const values = [
+    ['datamartOrderReference', data.orderReference || data.reference],
+    ['orderReference', data.orderReference || data.reference],
+    ['datamartTransactionReference', data.transactionId || data.transactionReference],
+    ['datamartTransactionId', data.transactionId || data.transactionReference],
+    ['datamartPurchaseId', data.purchaseId || data.orderId],
+    ['datamartTransactionId', data.purchaseId || data.orderId]
+  ].filter(([, value]) => value);
+
+  for (const [field, value] of values) {
+    const snapshot = await transactionsRef.orderByChild(field).equalTo(value).once('value');
+    if (snapshot.exists()) {
+      let found = null;
+      snapshot.forEach(child => {
+        found = { id: child.key, transaction: child.val() };
+        return true;
+      });
+      if (found) return found;
+    }
+  }
+
+  return null;
+}
+
+async function refundDatamartTransaction(transactionId, transaction) {
+  const amount = Number(transaction.amount);
+  if (!transaction.userId || !Number.isFinite(amount) || amount <= 0) {
+    throw new Error('Cannot refund DataMart order with invalid user or amount');
+  }
+
+  const transactionRef = admin.database().ref(`transactions/${transactionId}`);
+  const refundClaim = await transactionRef.child('datamartRefundProcessed').transaction(current => {
+    if (current) return;
+    return true;
+  });
+  if (!refundClaim.committed) return false;
+
+  try {
+    const balanceResult = await admin.database()
+      .ref(`users/${transaction.userId}/walletBalance`)
+      .transaction(balance => (Number(balance) || 0) + amount);
+    if (!balanceResult.committed) {
+      throw new Error('Wallet balance refund transaction was not committed');
+    }
+    await transactionRef.update({ datamartRefundedAt: new Date().toISOString() });
+    return true;
+  } catch (error) {
+    await transactionRef.child('datamartRefundProcessed').remove();
+    throw error;
+  }
+}
+
+async function handleDatamartWebhook(req, res) {
+  try {
+    const payload = req.body;
+    if (!payload || typeof payload !== 'object') {
+      return res.status(400).json({ received: false, error: 'Invalid webhook payload' });
+    }
+
+    const secret = process.env.DATAMART_WEBHOOK_SECRET;
+    const signature = req.get('X-DataMart-Signature');
+    if (!secret || !signature || !/^[a-f0-9]{64}$/i.test(signature)) {
+      return res.status(401).json({ received: false, error: 'Webhook signature is not configured or valid' });
+    }
+
+    const crypto = require('crypto');
+    const candidateBodies = [req.rawBody, JSON.stringify(payload)].filter(Boolean);
+    const signatureBuffer = Buffer.from(signature, 'hex');
+    const validSignature = candidateBodies.some(body => {
+      const expected = crypto.createHmac('sha256', secret).update(body).digest();
+      return expected.length === signatureBuffer.length &&
+        crypto.timingSafeEqual(expected, signatureBuffer);
+    });
+    if (!validSignature) {
+      return res.status(401).json({ received: false, error: 'Invalid webhook signature' });
+    }
+
+    const data = payload.data || {};
+    const event = req.get('X-DataMart-Event') || payload.event || '';
+    const eventStatus = event.startsWith('order.') ? event.slice('order.'.length) : '';
+    const status = normalizeDataMartStatus(data.orderStatus || data.status || eventStatus);
+    if (!status) {
+      return res.status(400).json({ received: false, error: 'Unsupported or missing order status' });
+    }
+
+    const match = await findDatamartTransaction(data);
+    if (!match) {
+      console.warn('DataMart webhook received for an unrecognized order reference:', data.orderReference || data.reference || 'not supplied');
+      return res.status(200).json({ received: true, matched: false });
+    }
+
+    const now = new Date().toISOString();
+    const orderReference = data.orderReference || data.reference || match.transaction.datamartOrderReference || null;
+    const transactionRef = admin.database().ref(`transactions/${match.id}`);
+    await transactionRef.update({
+      status,
+      datamartStatus: status,
+      datamartOrderReference: orderReference,
+      orderReference,
+      datamartTransactionId: data.purchaseId || data.transactionId || data.transactionReference || match.transaction.datamartTransactionId || null,
+      datamartTransactionReference: data.transactionId || data.transactionReference || match.transaction.datamartTransactionReference || null,
+      datamartWebhookReceived: true,
+      webhookReceivedAt: now,
+      lastSyncedAt: now,
+      datamartUpdatedAt: data.updatedAt || now,
+      ...(status === 'completed' ? { deliveredAt: data.updatedAt || now } : {}),
+      ...(status === 'failed' ? { failedAt: data.updatedAt || now } : {})
+    });
+
+    if (status === 'failed' || status === 'refunded') {
+      await refundDatamartTransaction(match.id, match.transaction);
+    }
+
+    return res.status(200).json({
+      received: true,
+      matched: true,
+      orderReference,
+      status
+    });
+  } catch (error) {
+    console.error('DataMart webhook processing failed:', error.message);
+    return res.status(500).json({ received: false, error: 'Webhook processing failed' });
+  }
+}
+
+app.post(['/api/datamart-webhook', '/'], handleDatamartWebhook);
+
+async function legacyDatamartWebhook(req, res) {
   const webhookStartTime = Date.now();
   try {
     const crypto = require('crypto');
@@ -3911,136 +4151,16 @@ app.post('/api/datamart-webhook', async (req, res) => {
     console.error(`❌ [DATAMART-WEBHOOK] Processing time: ${Date.now() - webhookStartTime}ms\n`);
     return res.status(200).json({ received: true, error: error.message, processingTime: Date.now() - webhookStartTime });
   }
-});
+}
 
 // ============================================
 // DATAHUB WEBHOOK - Handles AT and Telecel orders
 // ============================================
-app.post('/api/datahub-webhook', async (req, res) => {
-  try {
-    const payload = req.body;
-    const timestamp = new Date().toISOString();
-
-    console.log(`📩 [DATAHUB-WEBHOOK] Webhook received at ${timestamp}`);
-    console.log(`📩 [DATAHUB-WEBHOOK] Raw Payload:`, JSON.stringify(payload, null, 2));
-
-    // Parse the webhook payload
-    const parsedWebhook = parseDataHubWebhook(payload);
-    const { orderNumber, status, network, recipient, capacity } = parsedWebhook;
-
-    // For test webhooks, allow minimal data
-    if (!orderNumber) {
-      console.warn(`⚠️ [DATAHUB-WEBHOOK] Test webhook - Missing orderNumber, returning success`);
-      return res.status(200).json({ 
-        received: true, 
-        message: 'Test webhook received successfully',
-        timestamp: timestamp
-      });
-    }
-
-    if (!status) {
-      console.warn(`⚠️ [DATAHUB-WEBHOOK] Missing status for order: ${orderNumber}`);
-      return res.status(400).json({ error: 'Missing status field' });
-    }
-
-    console.log(`📊 [DATAHUB-WEBHOOK] Processing order: ${orderNumber}, status: ${status}`);
-
-    // Find transaction by DataHub order number
-    const transactionsRef = admin.database().ref('transactions');
-    const snapshot = await transactionsRef.orderByChild('datahubOrderNumber').equalTo(orderNumber).once('value');
-
-    if (!snapshot.exists()) {
-      console.warn(`⚠️ [DATAHUB-WEBHOOK] Transaction not found for order: ${orderNumber}`);
-      return res.status(404).json({ error: 'Transaction not found' });
-    }
-
-    let transactionKey = null;
-    let transaction = null;
-    snapshot.forEach(child => {
-      transactionKey = child.key;
-      transaction = child.val();
-    });
-
-    console.log(`📝 [DATAHUB-WEBHOOK] Found transaction: ${transactionKey}`);
-
-    // Handle different order statuses
-    if (status === 'successful') {
-      console.log(`✅ [DATAHUB-WEBHOOK] Order successful: ${orderNumber}`);
-
-      await admin.database().ref(`transactions/${transactionKey}`).update({
-        status: 'delivered',
-        datahubStatus: 'successful',
-        lastSyncedAt: timestamp
-      });
-
-      console.log(`✅ [DATAHUB-WEBHOOK] Updated ${transactionKey} to delivered`);
-
-      try {
-        const msg = `✅ Your data order has been delivered successfully! Enjoy your ${capacity}GB of data on ${network}.`;
-        await sendSmsToUser(transaction.userId, recipient || transaction.phoneNumber, msg);
-        console.log(`📱 [DATAHUB-WEBHOOK] Success SMS sent`);
-      } catch (smsErr) {
-        console.error(`⚠️ [DATAHUB-WEBHOOK] SMS failed:`, smsErr.message);
-      }
-
-      return res.status(200).json({ received: true, orderNumber, status, timestamp });
-
-    } else if (status === 'failed') {
-      console.log(`❌ [DATAHUB-WEBHOOK] Order failed: ${orderNumber}`);
-
-      await admin.database().ref(`transactions/${transactionKey}`).update({
-        status: 'failed',
-        datahubStatus: 'failed',
-        lastSyncedAt: timestamp
-      });
-
-      console.log(`❌ [DATAHUB-WEBHOOK] Updated ${transactionKey} to failed`);
-
-      // Refund the user
-      try {
-        const amount = transaction.amount;
-        const userId = transaction.userId;
-        const userRef = admin.database().ref(`users/${userId}`);
-        const userSnapshot = await userRef.once('value');
-        const userData = userSnapshot.val();
-        const newBalance = (userData.walletBalance || 0) + amount;
-        await userRef.update({ walletBalance: newBalance });
-        console.log(`💰 [DATAHUB-WEBHOOK] Refunded ₵${amount}`);
-      } catch (refundErr) {
-        console.error(`⚠️ [DATAHUB-WEBHOOK] Refund failed:`, refundErr.message);
-      }
-
-      try {
-        const msg = `❌ Your data order failed. Your wallet has been refunded. Contact support: datasellgh@gmail.com`;
-        await sendSmsToUser(transaction.userId, recipient || transaction.phoneNumber, msg);
-        console.log(`📱 [DATAHUB-WEBHOOK] Failure notification sent`);
-      } catch (smsErr) {
-        console.error(`⚠️ [DATAHUB-WEBHOOK] SMS failed:`, smsErr.message);
-      }
-
-      return res.status(200).json({ received: true, orderNumber, status, timestamp });
-
-    } else if (status === 'pending' || status === 'processing') {
-      console.log(`⏳ [DATAHUB-WEBHOOK] Order processing: ${orderNumber}`);
-
-      await admin.database().ref(`transactions/${transactionKey}`).update({
-        datahubStatus: status,
-        lastSyncedAt: timestamp
-      });
-
-      return res.status(200).json({ received: true, orderNumber, status, timestamp });
-
-    } else {
-      console.warn(`⚠️ [DATAHUB-WEBHOOK] Unknown status: ${status}`);
-      return res.status(200).json({ received: true, orderNumber, status, timestamp });
-    }
-
-  } catch (error) {
-    console.error(`❌ [DATAHUB-WEBHOOK] Error:`, error.message);
-    console.error(`❌ [DATAHUB-WEBHOOK] Full error:`, error);
-    console.error(`❌ [DATAHUB-WEBHOOK] Request body:`, req.body);
-    return res.status(200).json({ received: true, error: error.message });
-  }
+app.post('/api/datahub-webhook', (req, res) => {
+  res.status(410).json({
+    success: false,
+    error: 'DataHub integration has been removed. Configure the DataMart webhook at /api/datamart-webhook.'
+  });
 });
 
 // ============================================
@@ -4441,6 +4561,14 @@ app.post('/api/purchase-data', requireAuth, async (req, res) => {
       });
     }
 
+    const datamartNetwork = mapNetworkToDataMart(network);
+    if (!datamartNetwork) {
+      return res.status(400).json({
+        success: false,
+        error: `Unsupported network: ${network}`
+      });
+    }
+
     // 🚫 CHECK IF TARGET PHONE IS BLOCKED (NEW)
     const phoneValidation = await validatePhoneOrder(phoneNumber);
     if (!phoneValidation.valid) {
@@ -4565,154 +4693,20 @@ app.post('/api/purchase-data', requireAuth, async (req, res) => {
       console.error('❌ Failed to send order-created SMS for', transactionId, smsErr);
     }
 
-    // ============================================
-    // ROUTE TO APPROPRIATE PROVIDER
-    // ============================================
-    let providerResponse = null;
-    let useDataHub = shouldUseDataHub(network);
-    let useDataMart = shouldUseDataMart(network);
-
-    if (useDataHub) {
-      // ============================================
-      // DATAHUB API CALL (AT and Telecel)
-      // ============================================
-      console.log(`📡 [DATAHUB] Processing ${network.toUpperCase()} purchase for ${packageName}...`);
-      
-      const datahubNetworkKey = mapNetworkToDataHub(network);
-      
-      providerResponse = await purchaseViaDataHub({
-        networkKey: datahubNetworkKey,
-        recipient: phoneNumber,
-        capacity: capacityGB
-      });
-
-      console.log('📡 DataHub response:', providerResponse);
-      console.log('📡 DataHub response full:', JSON.stringify(providerResponse, null, 2));
-
-      // Handle DataHub response
-      if (providerResponse && providerResponse.success) {
-        // SUCCESS: Process like DataMart success
-        const newBalance = userData.walletBalance - finalAmount;
-        await userRef.update({ walletBalance: newBalance });
-
-        let allocatedOrderId = null;
-        try {
-          const counterRef = admin.database().ref('system/orderIdCounter');
-          const result = await counterRef.transaction(currentValue => {
-            const newValue = (currentValue || 110000) + 1;
-            return newValue;
-          });
-          if (result.committed) {
-            allocatedOrderId = result.snapshot.val();
-            console.log(`✅ Order ID allocated for successful purchase: ${allocatedOrderId}`);
-          }
-        } catch (err) {
-          console.error('❌ Error allocating Order ID:', err);
-        }
-
-        const orderNumber = providerResponse.data?.data?.reference || providerResponse.data?.orderNumber || providerResponse.data?.order_number || providerResponse.orderNumber;
-        
-        console.log('📊 [DATAHUB] Extracted order number:', orderNumber);
-        
-        if (!orderNumber) {
-          console.error('❌ Failed to extract order number from DataHub response');
-          await transactionRef.update({
-            status: 'failed',
-            orderId: allocatedOrderId,
-            reason: 'Failed to extract order number from provider'
-          });
-          
-          return res.status(500).json({
-            success: false,
-            error: 'Failed to process order - missing order number',
-            provider: 'datahub'
-          });
-        }
-        
-        try {
-          await transactionRef.update({
-            status: 'processing',
-            orderId: allocatedOrderId,
-            transactionId: orderNumber,
-            datahubOrderNumber: orderNumber,
-            datahubStatus: 'processing',
-            datahubResponse: providerResponse.data || providerResponse
-          });
-          console.log('✅ Transaction updated successfully');
-        } catch (updateErr) {
-          console.error('❌ Error updating transaction:', updateErr);
-        }
-
-        console.log('✅ DataHub purchase successful:', {
-          reference: reference,
-          orderNumber: orderNumber,
-          orderId: allocatedOrderId,
-          newBalance: newBalance
-        });
-
-        res.json({
-          success: true,
-          data: providerResponse.data || providerResponse,
-          orderId: allocatedOrderId,
-          newBalance: newBalance,
-          reference: reference,
-          message: 'Data purchase successful!',
-          provider: 'datahub',
-          pricingInfo: {
-            userTier: userTier,
-            originalPrice: amount,
-            discountPercent: discountPercent,
-            discountAmount: discountAmount.toFixed(2),
-            paidAmount: finalAmount.toFixed(2)
-          }
-        });
-      } else {
-        // FAILURE: Update order status but don't deduct balance
-        await transactionRef.update({
-          status: 'failed',
-          orderId: null,
-          datahubResponse: providerResponse,
-          reason: providerResponse.message || 'Purchase failed'
-        });
-
-        console.log('❌ DataHub purchase failed:', providerResponse);
-
-        res.status(400).json({
-          success: false,
-          error: providerResponse.message || 'DataHub service error. Please try again.',
-          provider: 'datahub'
-        });
-      }
-
-    } else if (useDataMart) {
+    // All supported networks are routed through DataMart.
+    if (datamartNetwork) {
       // ============================================
       // DATAMART API CALL (MTN only)
       // ============================================
       console.log(`📡 [DATAMART] Processing ${network.toUpperCase()} purchase for ${packageName}...`);
       
-      const datamartNetwork = mapNetworkToDataMart(network);
-      
       try {
-        const datamartResponse = await axios.post(
-          'https://api.datamartgh.shop/api/developer/purchase',
-          {
-            phoneNumber: phoneNumber,
-            network: datamartNetwork,
-            capacity: capacityGB,
-            gateway: 'wallet'
-          },
-          {
-            headers: {
-              'X-API-Key': process.env.DATAMART_API_KEY,
-              'Content-Type': 'application/json'
-            },
-            timeout: 30000
-          }
-        );
-
-        const datamartData = datamartResponse.data;
-        console.log('📡 DataMart response:', datamartData);
-        console.log('📡 DataMart response full:', JSON.stringify(datamartData, null, 2));
+        const datamartData = await purchaseViaDataMart({
+          phoneNumber,
+          network: datamartNetwork,
+          capacity: capacityGB,
+          idempotencyKey: transactionId
+        });
 
         // Handle DataMart response structure
         if (datamartData.status === 'success' && datamartData.data) {
@@ -4739,11 +4733,22 @@ app.post('/api/purchase-data', requireAuth, async (req, res) => {
           }
 
           const purchaseData = datamartData.data;
+          const providerStatus = normalizeDataMartStatus(
+            purchaseData.orderStatus || datamartData.orderStatus
+          ) || 'pending';
+          const providerPurchaseId = purchaseData.purchaseId || null;
+          const providerTransactionReference = purchaseData.transactionReference || null;
+          const providerOrderReference = purchaseData.orderReference || purchaseData.reference || null;
           await transactionRef.update({
-            status: 'processing',
+            status: providerStatus,
             orderId: allocatedOrderId,
-            transactionId: purchaseData.purchaseId || purchaseData.transactionReference,
-            datamartTransactionId: purchaseData.purchaseId || purchaseData.transactionReference,
+            transactionId: providerPurchaseId || providerTransactionReference || providerOrderReference,
+            datamartTransactionId: providerPurchaseId || providerTransactionReference,
+            datamartPurchaseId: providerPurchaseId,
+            datamartTransactionReference: providerTransactionReference,
+            datamartOrderReference: providerOrderReference,
+            orderReference: providerOrderReference,
+            datamartStatus: providerStatus,
             datamartResponse: purchaseData
           });
 
@@ -6216,6 +6221,10 @@ app.post('/api/admin/update-user-email', requireAuth, async (req, res) => {
 // and syncs them to Firebase to keep order status current
 
 async function syncDatamartOrderStatus() {
+  const activeOrdersSnapshot = await admin.database().ref('transactions').once('value');
+  await syncRecentDatamartOrders(activeOrdersSnapshot.val() || {});
+  return;
+
   try {
     console.log('🔄 Starting Datamart order status sync...');
     
@@ -6333,7 +6342,7 @@ function getStatusMessage(status) {
 
 // Start periodic sync (every 5 minutes) - DISABLED
 // Only using Datamart webhook for real-time status updates
-console.log('⏰ Datamart order status sync - DISABLED (webhook only)');
+console.log('⏰ DataMart order status refresh runs when dashboard or orders are open');
 /*
 setInterval(() => {
   syncDatamartOrderStatus().catch(err => console.error('Sync error:', err));
@@ -6404,19 +6413,25 @@ app.get('/api/order-status/:transactionId', requireAuth, async (req, res) => {
         error: 'Unauthorized' 
       });
     }
+
+    await syncRecentDatamartOrders({ [transactionId]: transaction });
+    const refreshedSnapshot = await transactionRef.once('value');
+    const refreshedTransaction = refreshedSnapshot.val() || transaction;
     
     res.json({ 
       success: true, 
       transaction: {
         id: transactionId,
-        status: transaction.status,
-        reference: transaction.reference,
-        network: transaction.network,
-        packageName: transaction.packageName,
-        amount: transaction.amount,
-        timestamp: transaction.timestamp,
-        phoneNumber: transaction.phoneNumber,
-        datamartTransactionId: transaction.datamartTransactionId
+        status: refreshedTransaction.datamartStatus || refreshedTransaction.status,
+        datamartStatus: refreshedTransaction.datamartStatus || null,
+        reference: refreshedTransaction.reference,
+        orderReference: refreshedTransaction.datamartOrderReference || refreshedTransaction.orderReference || null,
+        network: refreshedTransaction.network,
+        packageName: refreshedTransaction.packageName,
+        amount: refreshedTransaction.amount,
+        timestamp: refreshedTransaction.timestamp,
+        phoneNumber: refreshedTransaction.phoneNumber,
+        datamartTransactionId: refreshedTransaction.datamartTransactionId
       }
     });
   } catch (error) {

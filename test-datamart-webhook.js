@@ -18,7 +18,12 @@ const https = require('https');
 const crypto = require('crypto');
 
 const BASE_URL = process.env.BASE_URL || 'https://datasell.store';
-const WEBHOOK_SECRET = process.env.DATAMART_WEBHOOK_SECRET || '7cfa4d9ea9e1c493774f448f6cd5cb2fbb14019f36ec335baaf6a366c3f9b4c5';
+const WEBHOOK_SECRET = process.env.DATAMART_WEBHOOK_SECRET;
+
+if (!WEBHOOK_SECRET) {
+  console.error('DATAMART_WEBHOOK_SECRET must be set in the environment.');
+  process.exit(1);
+}
 
 console.log('\n' + '='.repeat(60));
 console.log('🔍 DATAMART WEBHOOK TEST & DIAGNOSTIC TOOL');
@@ -27,7 +32,6 @@ console.log('='.repeat(60) + '\n');
 console.log('📋 Configuration:');
 console.log(`   Base URL: ${BASE_URL}`);
 console.log(`   Webhook URL: ${BASE_URL}/api/datamart-webhook`);
-console.log(`   Secret (first 10 chars): ${WEBHOOK_SECRET.substring(0, 10)}...`);
 console.log();
 
 // Test 1: Check endpoint accessibility
@@ -95,7 +99,7 @@ async function testWebhookWithoutSignature() {
   console.log(`   📦 Payload: ${JSON.stringify(payload, null, 2)}`);
   console.log();
   
-  return sendWebhook(payload, null);
+  return sendWebhook(payload, null, 401);
 }
 
 // Test 3: Send test webhook with correct signature (NEW FORMAT)
@@ -159,10 +163,11 @@ async function testWebhookWithInvalidSignature() {
   console.log(`   ❌ Invalid Signature: ${invalidSignature}`);
   console.log();
   
-  return sendWebhook(payload, invalidSignature);
+  return sendWebhook(payload, invalidSignature, 401);
+}
 
 // Helper: Send webhook request
-function sendWebhook(payload, signature) {
+function sendWebhook(payload, signature, expectedStatus = 200) {
   return new Promise((resolve) => {
     const url = new URL('/api/datamart-webhook', BASE_URL);
     const protocol = url.protocol === 'https:' ? https : http;
@@ -199,7 +204,7 @@ function sendWebhook(payload, signature) {
           
           console.log(`   📊 Response: ${JSON.stringify(json, null, 2)}`);
           console.log();
-          resolve(status === 200 || status === 201);
+          resolve(status === expectedStatus);
         } catch (e) {
           console.log(`   ❌ Invalid response: ${data}`);
           console.log();
@@ -242,14 +247,14 @@ async function runAllTests() {
   
   console.log('Test Results:');
   console.log(`  1. Endpoint Accessibility:     ${results[0] ? '✅ PASS' : '❌ FAIL'}`);
-  console.log(`  2. Webhook (No Signature):     ${results[1] ? '✅ PASS' : '❌ FAIL'}`);
+  console.log(`  2. Webhook (No Signature):     ${results[1] ? '✅ PASS (Rejected)' : '❌ FAIL'}`);
   console.log(`  3. Webhook (Valid Signature):  ${results[2] ? '✅ PASS' : '❌ FAIL'}`);
-  console.log(`  4. Webhook (Invalid Sig):      ${!results[3] ? '✅ PASS (Rejected)' : '❌ FAIL (Accepted)'}`);
+  console.log(`  4. Webhook (Invalid Sig):      ${results[3] ? '✅ PASS (Rejected)' : '❌ FAIL (Accepted)'}`);
   console.log(`  5. Order Failed Event:         ${results[4] ? '✅ PASS' : '❌ FAIL'}`);
   console.log(`  6. Order Processing Event:     ${results[5] ? '✅ PASS' : '❌ FAIL'}`);
   
-  const passed = results.filter(r => r).length - 1; // Exclude invalid sig test
-  console.log(`\n📈 Critical Tests: ${passed}/5 tests passed\n`);
+  const passed = results.filter(Boolean).length;
+  console.log(`\n📈 Critical Tests: ${passed}/6 tests passed\n`);
   
   if (results[0] && results[2]) {
     console.log('✅ WEBHOOK SYSTEM IS OPERATIONAL!');

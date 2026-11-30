@@ -92,6 +92,7 @@
   </script>
 
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="/css/responsive.css?v=homepage-brand-logo-v2">
   
   <style>
     * {
@@ -139,9 +140,12 @@
       gap: 0.5rem;
     }
 
-    header strong::before {
-      content: '⚡';
-      font-size: 1.8rem;
+    header .site-logo {
+      display: block;
+      width: clamp(240px, 30vw, 340px);
+      height: auto;
+      max-height: 82px;
+      object-fit: contain;
     }
 
     header nav {
@@ -540,12 +544,9 @@
         justify-content: space-between;
       }
 
-      header strong {
-        font-size: 1.2rem;
-      }
-
-      header strong::before {
-        font-size: 1.3rem;
+      header .site-logo {
+        width: min(58vw, 270px);
+        max-height: 68px;
       }
 
       header nav {
@@ -704,13 +705,9 @@
         padding: 0.6rem 0.8rem;
       }
 
-      header strong {
-        font-size: 1rem;
-        gap: 0.3rem;
-      }
-
-      header strong::before {
-        font-size: 1.2rem;
+      header .site-logo {
+        width: min(62vw, 230px);
+        max-height: 58px;
       }
 
       header a {
@@ -870,7 +867,7 @@
 
   <!-- HEADER -->
   <header>
-    <strong>DataSell Ghana</strong>
+    <img class="site-logo" src="/images/Datasell-Ghana-header.png" alt="DataSell Ghana">
     <nav>
       <a href="/login"><i class="fas fa-sign-in-alt"></i> Login</a>
     </nav>
@@ -892,13 +889,27 @@
 
   <!-- STATS SECTION -->
   <div class="stats-section">
+    <div class="network-carousel" aria-label="Supported mobile networks">
+      <div class="network-carousel-track">
+        <div class="network-carousel-group">
+          <div class="network-carousel-card"><img src="/images/mtn-logo-transparent.png" alt="MTN"></div>
+          <div class="network-carousel-card"><img src="/images/telecel-logo-carousel.png" alt="Telecel"></div>
+          <div class="network-carousel-card"><img src="/images/airteltigo-logo-carousel.png" alt="AirtelTigo"></div>
+        </div>
+        <div class="network-carousel-group" aria-hidden="true">
+          <div class="network-carousel-card"><img src="/images/mtn-logo-transparent.png" alt=""></div>
+          <div class="network-carousel-card"><img src="/images/telecel-logo-carousel.png" alt=""></div>
+          <div class="network-carousel-card"><img src="/images/airteltigo-logo-carousel.png" alt=""></div>
+        </div>
+      </div>
+    </div>
     <div class="stats-grid">
       <div class="stat-box">
         <div class="stat-number" id="userCounter">0</div>
         <div class="stat-label">Daily Users</div>
       </div>
       <div class="stat-box">
-        <div class="stat-number">⚡ 5-30mins</div>
+        <div class="stat-number">5-30mins</div>
         <div class="stat-label">Fast Delivery</div>
       </div>
       <div class="stat-box">
@@ -917,32 +928,26 @@
     <h2>Why Choose DataSell Ghana?</h2>
     <div class="features-grid">
       <div class="feature-card">
-        <div class="feature-icon">⚡</div>
         <h3>Lightning Fast</h3>
         <p>Get your data delivered in seconds. No waiting. No delays. Just instant gratification.</p>
       </div>
       <div class="feature-card">
-        <div class="feature-icon">💰</div>
         <h3>Best Prices</h3>
         <p>Unbeatable rates on MTN, Telecel & AirtelTigo. Save more than anywhere else in Ghana.</p>
       </div>
       <div class="feature-card">
-        <div class="feature-icon">♾️</div>
         <h3>Never Expires</h3>
         <p>Your data lasts forever. Use it whenever you want, no pressure, no expiration dates.</p>
       </div>
       <div class="feature-card">
-        <div class="feature-icon">🔒</div>
         <h3>100% Secure</h3>
         <p>Your payments are fully protected. Industry-standard encryption keeps you safe.</p>
       </div>
       <div class="feature-card">
-        <div class="feature-icon">🎯</div>
         <h3>All Networks</h3>
         <p>Buy from MTN, Telecel, AirtelTigo and more. All your favorite networks in one place.</p>
       </div>
       <div class="feature-card">
-        <div class="feature-icon">👥</div>
         <h3>Trusted by Thousands</h3>
         <p>Join 30,000+ satisfied customers who buy daily. See why DataSell is Ghana's #1 choice.</p>
       </div>
@@ -951,7 +956,7 @@
 
   <!-- PRICING PREVIEW -->
   <section>
-    <h2>💎 Sample Data Bundles & Pricing</h2>
+    <h2>Sample Data Bundles & Pricing</h2>
     <div class="pricing-grid">
       <div class="pricing-card">
         <div class="network">🟡 MTN Ghana</div>

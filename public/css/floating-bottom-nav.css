@@ -1,0 +1,84 @@
+html body nav.bottom-nav.bottom-nav {
+  display: flex !important;
+  position: fixed !important;
+  z-index: 1100 !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: max(14px, env(safe-area-inset-bottom)) !important;
+  width: min(440px, calc(100% - 32px)) !important;
+  height: 68px !important;
+  box-sizing: border-box !important;
+  padding: 7px !important;
+  gap: 4px !important;
+  transform: translateX(-50%) !important;
+  align-items: center !important;
+  justify-content: space-around !important;
+  background: rgba(255, 255, 255, 0.68) !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 12px 36px rgba(16, 43, 78, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+  backdrop-filter: blur(22px) saturate(170%) !important;
+}
+
+html body nav.bottom-nav.bottom-nav > a {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 5px 3px !important;
+  border-radius: 999px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  color: #61748a !important;
+}
+
+html body nav.bottom-nav.bottom-nav > a.active {
+  background: rgba(16, 43, 78, 0.1) !important;
+  color: #102b4e !important;
+}
+
+html body nav.bottom-nav.bottom-nav > a.active::after {
+  display: none !important;
+}
+
+html body nav.bottom-nav.bottom-nav > a > i {
+  margin: 0 !important;
+  font-size: 1.05rem !important;
+  color: inherit !important;
+}
+
+html body nav.bottom-nav.bottom-nav > a > span {
+  font-size: 0.65rem !important;
+  line-height: 1.1 !important;
+  color: inherit !important;
+}
+
+html body.dark-mode nav.bottom-nav.bottom-nav,
+html body.mobile-layout.dark-mode nav.bottom-nav.bottom-nav {
+  background: rgba(16, 35, 57, 0.78) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+html body.dark-mode nav.bottom-nav.bottom-nav > a,
+html body.mobile-layout.dark-mode nav.bottom-nav.bottom-nav > a {
+  color: #d5e0ec !important;
+}
+
+html body.dark-mode nav.bottom-nav.bottom-nav > a.active,
+html body.mobile-layout.dark-mode nav.bottom-nav.bottom-nav > a.active {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #fff !important;
+}
+
+@media (max-width: 560px) {
+  html body nav.bottom-nav.bottom-nav {
+    width: min(440px, calc(100% - 28px)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+    height: 64px !important;
+  }
+}

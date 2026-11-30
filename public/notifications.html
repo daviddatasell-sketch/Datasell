@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <script src="/config.js"></script>
-  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/responsive.css?v=floating-glass-nav-v1">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <title>Notifications - DataSell</title>
   <style>
@@ -139,60 +139,6 @@
       margin-bottom: 1rem;
     }
     
-    .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      background: white;
-      border-top: 1px solid #e9ecef;
-      display: flex;
-      z-index: 99;
-      padding: 0.5rem 0;
-      height: 60px;
-    }
-    
-    .nav-item {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 0.4rem;
-      text-decoration: none;
-      color: #6c757d;
-      transition: color 200ms ease;
-      font-size: 0.75rem;
-      min-height: 60px;
-      position: relative;
-    }
-    
-    .nav-item i {
-      font-size: 1.1rem;
-      margin-bottom: 0.2rem;
-      transition: color 200ms ease;
-    }
-
-    .nav-item.active {
-      color: var(--primary-color);
-    }
-
-    .nav-item.active::after {
-      content: '';
-      position: absolute;
-      bottom: 2px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 2px;
-      height: 2px;
-      background: var(--primary-color);
-      border-radius: 50%;
-    }
-    
-    .nav-item:hover {
-      color: var(--primary-color);
-    }
-    
     @media (max-width: 576px) {
       .notif-card { padding: 1rem; }
       .notif-title { font-size: 0.95rem; }
@@ -244,20 +190,8 @@
         color: #787898;
     }
 
-    body.dark-mode .bottom-nav {
-        background-color: #0d0b2f;
-        border-top-color: #2a2855;
-    }
-
-    body.dark-mode .bottom-nav a {
-        color: white;
-    }
-
-    body.dark-mode .bottom-nav a.active {
-        color: #6c63ff;
-    }
-
   </style>
+    <link rel="stylesheet" href="/css/floating-bottom-nav.css?v=4">
 </head>
 <body>
   <header class="app-header">
@@ -281,22 +215,22 @@
     </div>
   </main>
 
-  <nav class="bottom-nav">
+  <nav class="bottom-nav" style="position:fixed;left:50%;right:auto;bottom:max(12px,env(safe-area-inset-bottom));width:min(440px,calc(100% - 28px));height:64px;box-sizing:border-box;padding:7px;gap:4px;transform:translateX(-50%);align-items:center;justify-content:space-around;background:rgba(255,255,255,.68);border:1px solid rgba(255,255,255,.72);border-radius:999px;box-shadow:0 12px 36px rgba(16,43,78,.2),inset 0 1px 0 rgba(255,255,255,.8);-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%)">
     <a href="/dashboard" class="nav-item">
       <i class="fas fa-home"></i>
-      <div>Home</div>
+      <span>Home</span>
     </a>
     <a href="/wallet" class="nav-item">
       <i class="fas fa-wallet"></i>
-      <div>Wallet</div>
+      <span>Wallet</span>
     </a>
     <a href="/orders" class="nav-item">
       <i class="fas fa-shopping-bag"></i>
-      <div>Orders</div>
+      <span>Orders</span>
     </a>
     <a href="/profile" class="nav-item">
       <i class="fas fa-user"></i>
-      <div>Profile</div>
+      <span>Profile</span>
     </a>
   </nav>
 
