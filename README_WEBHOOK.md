@@ -255,7 +255,7 @@ After configuration, verify:
 - [ ] Server is running
 - [ ] Server is accessible from internet
 - [ ] PAYSTACK_SECRET_KEY is correct
-- [ ] MNOTIFY_API_KEY is configured
+- [ ] WIGAL_API_KEY and WIGAL_USERNAME are configured
 - [ ] BASE_URL is correct
 
 ### During Configuration
@@ -279,7 +279,7 @@ After configuration, verify:
 | Webhook shows "Inactive" | Check URL is exactly correct, no typos |
 | Signature verification fails | Verify PAYSTACK_SECRET_KEY is correct |
 | Wallet not credited | Check server logs for error messages |
-| SMS not sent | Verify MNOTIFY_API_KEY and user phone number |
+| SMS not sent | Verify Frog credentials and user phone number |
 | Duplicate credits | Shouldn't happen - system prevents this |
 
 **For detailed troubleshooting**: See **COMPLETE_SETUP_GUIDE.md**

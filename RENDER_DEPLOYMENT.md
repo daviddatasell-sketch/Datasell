@@ -7,7 +7,7 @@ This guide provides step-by-step instructions to deploy DataSell to Render.com.
 - Render.com account
 - GitHub repository with the DataSell code
 - Firebase project with Admin SDK credentials
-- Paystack and mNotify API keys
+- Paystack and Frog / Wigal SMS credentials
 
 ## Step 1: Prepare Your Repository
 
@@ -95,7 +95,8 @@ PAYSTACK_SECRET_KEY = [your_paystack_secret_key]
 PAYSTACK_BASE_URL = https://api.paystack.co
 
 # SMS API
-MNOTIFY_API_KEY = [your_mnotify_api_key]
+WIGAL_API_KEY = [your_wigal_api_key]
+WIGAL_USERNAME = [your_wigal_account_username]
 
 # Data API
 DATAMART_API_KEY = [your_datamart_api_key]
@@ -214,7 +215,7 @@ Render automatically provides HTTPS for all services.
 
 1. **Never commit `.env` file to git** - Use `.env.example` instead
 2. **Use strong admin passwords** - At least 16 characters with mixed case
-3. **Rotate API keys regularly** - Update Paystack, mNotify, and Datamart keys
+3. **Rotate API keys regularly** - Update Paystack, Frog / Wigal, and Datamart credentials
 4. **Enable two-factor authentication** on Firebase and Paystack accounts
 5. **Monitor logs regularly** for suspicious activity
 6. **Use environment-specific values** - Different keys for dev and production

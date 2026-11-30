@@ -92,7 +92,7 @@
 - [x] Order processing
 - [x] Wallet functionality
 - [x] Payment integration (Paystack)
-- [x] SMS notifications (mNotify)
+- [x] SMS notifications (Frog / Wigal)
 - [x] Data provider APIs
 
 ### Frontend Pages
@@ -135,7 +135,8 @@
 - [ ] PAYSTACK_PUBLIC_KEY
 - [ ] PAYSTACK_SECRET_KEY
 - [ ] PAYSTACK_BASE_URL = `https://api.paystack.co`
-- [ ] MNOTIFY_API_KEY
+- [ ] WIGAL_API_KEY
+- [ ] WIGAL_USERNAME
 - [ ] DATAMART_API_KEY
 
 ## ✅ Pre-Deployment Steps
@@ -155,7 +156,7 @@
 
 3. **Environment Setup**
    - [ ] Gather all Firebase credentials
-   - [ ] Gather all API keys (Paystack, mNotify, Datamart)
+   - [ ] Gather API credentials (Paystack, Frog / Wigal, Datamart)
    - [ ] Generate secure SESSION_SECRET
    - [ ] Prepare admin email and password
    - [ ] Prepare Render domain name

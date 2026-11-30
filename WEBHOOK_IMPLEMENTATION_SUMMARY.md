@@ -20,7 +20,7 @@ Your DataSell application now has a **complete automatic payment confirmation sy
 - ✅ Transaction logging (complete audit trail)
 
 ### 3. User Notifications
-- ✅ SMS notification sent to user (via mNotify)
+- ✅ SMS notification sent to user (via Frog / Wigal)
 - ✅ In-app notification created
 - ✅ Both include transaction details
 
@@ -273,7 +273,7 @@ Like a signature on a document, Paystack "signs" each webhook with a special cod
 | Signature verification fails | Is PAYSTACK_SECRET_KEY correct? Did it change recently? |
 | Wallet not credited | Check server logs for errors. Is user ID correct in metadata? |
 | Duplicate credits | Shouldn't happen - system has prevention. Check if it really happened. |
-| SMS not sent | Is MNOTIFY_API_KEY in .env? Does user have phone number? |
+| SMS not sent | Are WIGAL_API_KEY and WIGAL_USERNAME configured? Does user have a phone number? |
 
 ## 🎉 That's It!
 

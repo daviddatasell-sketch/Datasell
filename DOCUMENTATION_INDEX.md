@@ -294,7 +294,7 @@ Make sure you have:
 - [ ] Server is running
 - [ ] Domain is configured
 - [ ] PAYSTACK_SECRET_KEY in .env
-- [ ] MNOTIFY_API_KEY in .env
+- [ ] WIGAL_API_KEY and WIGAL_USERNAME in .env
 
 ---
 

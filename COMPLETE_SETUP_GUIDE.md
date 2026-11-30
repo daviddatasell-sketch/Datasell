@@ -37,7 +37,8 @@ Before configuring the webhook in Paystack, verify:
   - [ ] `PAYSTACK_SECRET_KEY` = your Paystack secret key
   - [ ] `PAYSTACK_PUBLIC_KEY` = your Paystack public key
   - [ ] `BASE_URL` = `https://datasell.store` (or your domain)
-  - [ ] `MNOTIFY_API_KEY` = your mNotify API key (for SMS)
+  - [ ] `WIGAL_API_KEY` = your Frog API key (for SMS)
+  - [ ] `WIGAL_USERNAME` = your Frog account username (required by the API)
 - [ ] Server is running on port accessible from internet
 - [ ] Database (Firebase) is properly configured
 
@@ -259,11 +260,11 @@ USER SEES:
 5. Test again
 
 ### Issue: SMS not received after payment
-**Cause**: mNotify not configured or API key wrong
+**Cause**: Frog credentials are missing or invalid
 **Solution**:
-1. Check MNOTIFY_API_KEY in `.env`
+1. Check `WIGAL_API_KEY` and `WIGAL_USERNAME` in `.env`
 2. Verify user has phone number in their profile
-3. Check mNotify logs for failures
+3. Check Frog API responses in the server logs for failures
 4. SMS failure doesn't affect wallet credit (webhook succeeds)
 
 ### Issue: No notifications in database

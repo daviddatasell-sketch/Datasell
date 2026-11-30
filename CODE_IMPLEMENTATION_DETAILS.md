@@ -490,7 +490,7 @@ try {
 1. Test locally with test Paystack account (optional)
 2. Verify PAYSTACK_SECRET_KEY is correct
 3. Verify BASE_URL points to production domain
-4. Verify MNOTIFY_API_KEY is configured
+4. Verify WIGAL_API_KEY and WIGAL_USERNAME are configured
 
 ### Deployment Steps
 1. Update server.js with webhook code

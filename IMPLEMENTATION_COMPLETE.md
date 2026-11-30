@@ -14,7 +14,7 @@ Your DataSell application now has a **production-ready Paystack webhook system**
 ✅ **Signature verification** - HMAC-SHA512 security check
 ✅ **Duplicate prevention** - Prevents double-crediting
 ✅ **Wallet crediting** - Automatic balance updates
-✅ **SMS notifications** - User alerts via mNotify
+✅ **SMS notifications** - User alerts via Frog / Wigal
 ✅ **In-app notifications** - Dashboard notifications
 ✅ **Event logging** - Audit trail in Firebase
 ✅ **Error handling** - Graceful error management
@@ -151,7 +151,7 @@ Your DataSell application now has a **production-ready Paystack webhook system**
 
 ### Integration
 ✅ Integrates with existing payment system
-✅ Uses existing SMS system (mNotify)
+✅ Uses existing SMS system (Frog / Wigal)
 ✅ Uses existing notification system
 ✅ Uses existing Firebase database
 ✅ Complements manual payment verification
@@ -220,7 +220,7 @@ Webhook system provides:
               ↓
 ┌─────────────────────────────────────────┐
 │ User Notification Channels              │
-│ • SMS via mNotify                       │
+│ • SMS via Frog / Wigal                  │
 │ • In-app notification                   │
 │ • Wallet balance update                 │
 └─────────────────────────────────────────┘

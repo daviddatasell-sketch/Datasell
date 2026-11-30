@@ -8,6 +8,7 @@ const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const cors = require('cors');
 const nodemailer = require('nodemailer');
+const { sendSms: sendProviderSms } = require('../sms-provider');
 // rate limiting removed per request
 
 const app = express();
@@ -74,10 +75,6 @@ async function sendPasswordResetEmail(email, resetLink, userName = 'User') {
   }
 }
 
-// mNotify SMS configuration
-const MNOTIFY_API_KEY = process.env.MNOTIFY_API_KEY || '8QZ7zFXx1iFXvRYnDOmoyUabC';
-const MNOTIFY_ENDPOINT = 'https://api.mnotify.com/api/sms/quick';
-
 async function sendSmsToUser(userId, phoneFallback, message) {
   try {
     const userSnap = await admin.database().ref(`users/${userId}`).once('value');
@@ -88,19 +85,10 @@ async function sendSmsToUser(userId, phoneFallback, message) {
       return;
     }
 
-    const url = `${MNOTIFY_ENDPOINT}?key=${MNOTIFY_API_KEY}`;
-    const payload = {
-      recipient: [phone],
-      sender: 'DataSell',
-      message,
-      is_schedule: false,
-      schedule_date: ''
-    };
-
-    const resp = await axios.post(url, payload, { headers: { 'Content-Type': 'application/json' } });
-    console.log('📩 SMS sent to', phone, 'response:', resp.data);
+    await sendProviderSms(phone, message);
+    console.log('📩 [FROG-SMS] SMS accepted for processing for', phone);
   } catch (err) {
-    console.error('❌ SMS send error for user', userId, err?.response?.data || err.message || err);
+    console.error('❌ [FROG-SMS] SMS send error for user', userId, err?.response?.data || err.message || err);
   }
 }
 

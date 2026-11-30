@@ -53,6 +53,7 @@ const apiRoutes = require('./api/routes');
 const userAPIRoutes = require('./api/user-routes');
 const { validatePhoneSignup, validatePhoneOrder, logBlockedPhoneAttempt } = require('./phone-blocking-system');
 const { validateGhanianPhone, toInternationalFormat } = require('./ghana-phone-validator');
+const { sendSms: sendProviderSms } = require('./sms-provider');
 const { shouldUseDataHub, shouldUseDataMart, mapNetworkToDataHub, purchaseViaDataHub, parseDataHubWebhook } = require('./datahub-integration');
 // rate limiting removed per request
 
@@ -167,12 +168,6 @@ async function sendPasswordResetEmail(email, resetLink, userName = 'User') {
   }
 }
 
-// Wigal SMS configuration (replacing mNotify)
-const WIGAL_SMS_API_URL = 'https://frogapi.wigal.com.gh/api/v3/sms/send';
-const WIGAL_SMS_API_KEY = process.env.WIGAL_API_KEY || '$2a$10$7inYR.nIaYyOq.tGcTECQOrrh9WYm5k1IBdykmoLFXyggc20kvMwK';
-const WIGAL_SMS_USERNAME = 'Datasell';
-const WIGAL_SMS_SENDER = 'Datasellgh';
-
 async function sendSmsToUser(userId, phoneFallback, message) {
   try {
     const userSnap = await admin.database().ref(`users/${userId}`).once('value');
@@ -183,37 +178,10 @@ async function sendSmsToUser(userId, phoneFallback, message) {
       return;
     }
 
-    console.log(`📱 [WIGAL-SMS] Sending SMS to ${phone} for user ${userId}`);
-
-    // Generate unique message ID
-    const msgId = `MSG${Date.now()}${Math.random().toString(36).substr(2, 9)}`;
-
-    // Personalized message format - message inside each destination
-    const payload = {
-      senderid: WIGAL_SMS_SENDER,
-      destinations: [
-        {
-          destination: phone,
-          message: message,
-          msgid: msgId,
-          smstype: 'text'
-        }
-      ]
-    };
-
-    const response = await axios.post(WIGAL_SMS_API_URL, payload, {
-      headers: {
-        'Content-Type': 'application/json',
-        'API-KEY': WIGAL_SMS_API_KEY,
-        'USERNAME': WIGAL_SMS_USERNAME
-      },
-      timeout: 15000
-    });
-
-    console.log(`✅ [WIGAL-SMS] SMS sent successfully to ${phone}`);
-    console.log(`📩 [WIGAL-SMS] Response:`, response.data);
+    await sendProviderSms(phone, message);
+    console.log(`✅ [FROG-SMS] SMS accepted for processing for ${phone}`);
   } catch (err) {
-    console.error(`❌ [WIGAL-SMS] SMS send error for user ${userId}:`, {
+    console.error(`❌ [FROG-SMS] SMS send error for user ${userId}:`, {
       message: err.message,
       status: err.response?.status,
       data: err.response?.data

@@ -141,7 +141,7 @@ PROCESSING:
      ✓ Include full Paystack data
   
   6. Send notifications (async)
-     ✓ SMS via mNotify API
+     ✓ SMS via Frog / Wigal API
      ✓ In-app notification in /notifications
   
   7. Log event
@@ -255,7 +255,7 @@ RESPONSE:
 │  ASYNC STEP 8: Send SMS                                 │
 │  - Get user phone number                              │
 │  - Compose message with amount                        │
-│  - Call mNotify API                                   │
+│  - Call Frog / Wigal API                              │
 │  - Log result (but don't fail if SMS fails)           │
 │                                                         │
 │  Note: Non-blocking - webhook continues regardless    │

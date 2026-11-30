@@ -258,7 +258,7 @@ See: **COMPLETE_SETUP_GUIDE.md** → Troubleshooting section
 - [ ] Server running
 - [ ] Domain accessible
 - [ ] PAYSTACK_SECRET_KEY correct
-- [ ] MNOTIFY_API_KEY configured
+- [ ] WIGAL_API_KEY and WIGAL_USERNAME configured
 - [ ] BASE_URL correct
 
 ### During Setup

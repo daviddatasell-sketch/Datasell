@@ -250,7 +250,7 @@ If something goes wrong:
 
 ### Issue: SMS not being sent
 **Solution:**
-1. Verify `MNOTIFY_API_KEY` is configured in `.env`
+1. Verify `WIGAL_API_KEY` and `WIGAL_USERNAME` are configured in `.env`
 2. Check that user phone number is stored correctly
 3. Review SMS logs in server console
 

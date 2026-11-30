@@ -70,7 +70,7 @@ Transaction Complete ✓
 | Webhook not called | Verify URL in dashboard matches exactly |
 | Signature error | Check PAYSTACK_SECRET_KEY in .env |
 | Wallet not credited | Check server logs for errors |
-| SMS not sent | Verify MNOTIFY_API_KEY in .env |
+| SMS not sent | Verify WIGAL_API_KEY and WIGAL_USERNAME in .env |
 
 ## 📝 Environment Requirements
 
