@@ -903,7 +903,7 @@ body.dark-mode hr {
                         <p style="margin: 0 0 0.75rem 0; color: #6c757d; font-size: 0.9rem;"><strong>Email:</strong></p>
                         <p style="margin: 0 0 1rem 0; color: #333; font-weight: 600;">datasellgh@gmail.com</p>
                         <p style="margin: 0 0 0.75rem 0; color: #6c757d; font-size: 0.9rem;"><strong>Join our WhatsApp channel for more updates</strong></p>
-                        <a href="https://whatsapp.com/channel/0029VbBh9v75kg7FGrnjMp03" target="_blank" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; background: #25D366; color: white; padding: 0.75rem 1.5rem; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.95rem; transition: all 0.3s ease; min-height: 44px; width: 100%; box-sizing: border-box;">
+                        <a href="https://www.whatsapp.com/channel/0029VbDdYCw0wajjfcOpDI47" target="_blank" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; background: #25D366; color: white; padding: 0.75rem 1.5rem; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.95rem; transition: all 0.3s ease; min-height: 44px; width: 100%; box-sizing: border-box;">
                             <i class="fab fa-whatsapp"></i>Tap on me
                         </a>
                     </div>
@@ -1164,6 +1164,7 @@ body.dark-mode hr {
         let currentUser = null;
         let userProfile = null;
         let userStats = null;
+        let googleProfileSetupRequired = false;
 
         // Initialize app
         async function initializeApp() {
@@ -1182,6 +1183,10 @@ body.dark-mode hr {
                     await loadUserProfile();
                     await loadUserStats();
                     updateUI();
+                    if (currentUser.signInMethod === 'google' && !currentUser.profileComplete) {
+                        googleProfileSetupRequired = true;
+                        editProfile();
+                    }
                 } else {
                     window.location.href = '/login';
                 }
@@ -1206,6 +1211,8 @@ body.dark-mode hr {
                         lastName: currentUser.displayName?.split(' ')[1] || '',
                         email: currentUser.email,
                         phone: '',
+                        signInMethod: currentUser.signInMethod,
+                        profileComplete: currentUser.profileComplete,
                         createdAt: new Date().toISOString(),
                         isAdmin: currentUser.isAdmin || false
                     };
@@ -1218,6 +1225,8 @@ body.dark-mode hr {
                     lastName: currentUser.displayName?.split(' ')[1] || '',
                     email: currentUser.email,
                     phone: '',
+                    signInMethod: currentUser.signInMethod,
+                    profileComplete: currentUser.profileComplete,
                     createdAt: new Date().toISOString(),
                     isAdmin: currentUser.isAdmin || false
                 };
@@ -1340,8 +1349,21 @@ body.dark-mode hr {
             document.getElementById('editPhone').value = userProfile.phone || '';
             document.getElementById('editEmail').value = userProfile.email || '';
             
+            if (googleProfileSetupRequired) {
+                const modalElement = document.getElementById('editProfileModal');
+                modalElement.querySelector('.modal-title').textContent = 'Complete Your Profile';
+                modalElement.querySelector('.btn-close').style.display = 'none';
+                modalElement.querySelector('.btn-secondary[data-bs-dismiss="modal"]').style.display = 'none';
+                modalElement.querySelector('.btn-primary[onclick="saveProfileChanges()"]').textContent = 'Save and Continue';
+                document.getElementById('editPhone').required = true;
+                document.getElementById('editPhone').placeholder = 'Enter your Ghana phone number';
+            }
+
             // Show edit profile modal
-            const editModal = new bootstrap.Modal(document.getElementById('editProfileModal'));
+            const editModal = new bootstrap.Modal(document.getElementById('editProfileModal'), {
+                backdrop: googleProfileSetupRequired ? 'static' : true,
+                keyboard: !googleProfileSetupRequired
+            });
             editModal.show();
         }
 
@@ -1352,8 +1374,10 @@ body.dark-mode hr {
                 const lastName = document.getElementById('editLastName').value.trim();
                 const phone = document.getElementById('editPhone').value.trim();
 
-                if (!firstName || !lastName) {
-                    alert('First name and last name are required');
+                if (!firstName || !lastName || (googleProfileSetupRequired && !phone)) {
+                    alert(googleProfileSetupRequired
+                        ? 'First name, last name, and phone number are required'
+                        : 'First name and last name are required');
                     return;
                 }
 
@@ -1375,7 +1399,9 @@ body.dark-mode hr {
                     // Update local user profile
                     userProfile.firstName = firstName;
                     userProfile.lastName = lastName;
-                    userProfile.phone = phone;
+                    userProfile.phone = result.profile?.phone || phone;
+                    userProfile.profileComplete = result.profileComplete;
+                    currentUser.profileComplete = result.profileComplete;
                     
                     // Update UI
                     updateUI();
@@ -1385,7 +1411,13 @@ body.dark-mode hr {
                     
                     // Show success message
                     const notyf = new Notyf();
-                    notyf.success('Profile updated successfully!');
+                    notyf.success(googleProfileSetupRequired
+                        ? 'Profile complete. Welcome to DataSell!'
+                        : 'Profile updated successfully!');
+                    if (googleProfileSetupRequired) {
+                        googleProfileSetupRequired = false;
+                        window.location.replace('/dashboard');
+                    }
                 } else {
                     alert('Error: ' + (result.error || 'Failed to update profile'));
                 }

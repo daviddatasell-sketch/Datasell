@@ -926,9 +926,10 @@ async function handleGoogleSignInSuccess(user, backendUrl) {
   const data = await response.json();
   
   if (data.success) {
-    console.log("✅ Backend authentication successful, redirecting to dashboard");
+    const redirectUrl = data.redirectUrl || (data.requiresProfileCompletion ? '/profile?setup=google' : '/dashboard');
+    console.log("✅ Backend authentication successful, redirecting to", redirectUrl);
     notyf.success("✅ Signed in successfully!");
-    window.location.href = '/dashboard';
+    window.location.href = redirectUrl;
   } else {
     notyf.error(data.error || 'Backend authentication failed');
   }

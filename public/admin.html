@@ -1366,6 +1366,9 @@
                         <h3 class="card-title">Send Notification</h3>
                     </div>
                     <form id="notificationForm">
+                        <div class="alert alert-info" role="status">
+                            This sends an in-app notification and push notification, plus an SMS to every account with a valid saved phone number.
+                        </div>
                         <div class="form-group">
                             <label>Title</label>
                             <input type="text" id="notifTitle" class="form-control" placeholder="Notification title" required>
@@ -2341,7 +2344,16 @@ document.addEventListener('DOMContentLoaded', function() {
         const data = await response.json();
         
         if (data.success) {
-          Swal.fire('Success!', 'Notification sent to all users', 'success');
+          const sms = data.delivery?.sms;
+          const smsSummary = sms
+            ? `SMS: ${sms.sent} sent, ${sms.failed} failed, ${sms.missingPhone} missing phone, ${sms.invalidPhone} invalid phone.`
+            : 'SMS delivery status was not returned.';
+          const smsHadFailures = !sms || sms.failed > 0 || Boolean(sms.error);
+          Swal.fire({
+            title: smsHadFailures ? 'Notification sent with SMS issues' : 'Success!',
+            text: `In-app and push notifications were processed. ${smsSummary}${sms?.error ? ` ${sms.error}.` : ''}`,
+            icon: smsHadFailures ? 'warning' : 'success'
+          });
           // Reset form
           notificationForm.reset();
           document.getElementById('imagePreview').style.display = 'none';

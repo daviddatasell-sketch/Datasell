@@ -55,6 +55,7 @@ const userAPIRoutes = require('./api/user-routes');
 const { validatePhoneSignup, validatePhoneOrder, logBlockedPhoneAttempt } = require('./phone-blocking-system');
 const { validateGhanianPhone, toInternationalFormat } = require('./ghana-phone-validator');
 const { sendSms: sendProviderSms } = require('./sms-provider');
+const { collectSmsRecipients, sendSmsToUsers } = require('./sms-notification');
 const {
   mapNetworkToDataMart,
   purchaseViaDataMart,
@@ -180,14 +181,15 @@ async function sendSmsToUser(userId, phoneFallback, message) {
     const userSnap = await admin.database().ref(`users/${userId}`).once('value');
     const user = userSnap.val() || {};
     const phone = (user.phone || user.phoneNumber || phoneFallback || '').toString();
-    if (!phone || phone.length < 8) {
-      console.log('📱 SMS not sent: no valid phone for user', userId);
+    const phoneValidation = validateGhanianPhone(phone);
+    if (!phoneValidation.valid) {
+      console.warn('📱 SMS not sent: account has no valid Ghana phone number', userId);
       return;
     }
 
-    console.log(`📱 [FROG-SMS] Sending SMS to ${phone} for user ${userId}`);
-    await sendProviderSms(phone, message);
-    console.log(`✅ [FROG-SMS] SMS accepted for processing for ${phone}`);
+    console.log(`📱 [FROG-SMS] Sending SMS for user ${userId}`);
+    await sendProviderSms(phoneValidation.normalized, message);
+    console.log(`✅ [FROG-SMS] SMS accepted for processing for user ${userId}`);
   } catch (err) {
     console.error(`❌ [FROG-SMS] SMS send error for user ${userId}:`, {
       message: err.message,
@@ -635,7 +637,7 @@ app.use((req, res, next) => {
 // Rate limiting removed to allow seamless login/signup access.
 
 // Enhanced authentication middleware
-const requireAuth = (req, res, next) => {
+const requireAuth = async (req, res, next) => {
   // Debug: log session state
   console.log('🔐 Session check for', req.path, ':', {
     hasSession: !!req.session,
@@ -645,6 +647,17 @@ const requireAuth = (req, res, next) => {
   });
 
   if (req.session.user) {
+    if (
+      req.session.user.signInMethod === 'google' &&
+      req.session.user.profileComplete === false &&
+      !req.path.startsWith('/api') &&
+      req.path !== '/profile' &&
+      req.accepts &&
+      req.accepts('html')
+    ) {
+      return res.redirect('/profile?setup=google');
+    }
+
     next();
   } else {
     // Prefer JSON for API routes to avoid HTML redirects being returned to fetch()
@@ -1277,7 +1290,13 @@ app.post('/api/login', async (req, res) => {
       uid: foundUserId,
       email: foundUser.email,
       displayName: foundUser.displayName || `${foundUser.firstName || ''} ${foundUser.lastName || ''}`.trim(),
-      isAdmin: foundUser.isAdmin || false
+      isAdmin: foundUser.isAdmin || false,
+      signInMethod: foundUser.signInMethod || 'email',
+      profileComplete: Boolean(
+        foundUser.firstName?.trim() &&
+        foundUser.lastName?.trim() &&
+        foundUser.phone?.trim()
+      )
     };
     
     // Initialize activity tracker for session timeout
@@ -1344,7 +1363,134 @@ app.post('/api/login', async (req, res) => {
     });
   }
 });
-// Google Sign-In Authentication Endpoint (DEACTIVATED - Under Maintenance)
+// Google Sign-In Authentication Endpoint
+app.post('/api/google-login', async (req, res) => {
+  try {
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken : '';
+    if (!idToken) {
+      return res.status(400).json({ success: false, error: 'Google ID token is required' });
+    }
+
+    if (!firebaseInitialized) {
+      return res.status(503).json({ success: false, error: 'Authentication service is unavailable' });
+    }
+
+    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    if (
+      decodedToken.firebase?.sign_in_provider !== 'google.com' ||
+      !decodedToken.email ||
+      decodedToken.email_verified !== true
+    ) {
+      return res.status(401).json({ success: false, error: 'A verified Google account is required' });
+    }
+
+    const email = decodedToken.email.toLowerCase();
+    const authUser = await admin.auth().getUser(decodedToken.uid);
+    const usersRef = admin.database().ref('users');
+    const userRef = usersRef.child(decodedToken.uid);
+    const userSnapshot = await userRef.once('value');
+    let userId = decodedToken.uid;
+    let userData = userSnapshot.val();
+
+    if (!userData) {
+      const usersSnapshot = await usersRef.once('value');
+      const users = usersSnapshot.val() || {};
+      const matchingUser = Object.entries(users).find(([, user]) =>
+        typeof user?.email === 'string' && user.email.toLowerCase() === email
+      );
+
+      if (matchingUser) {
+        [userId, userData] = matchingUser;
+      }
+    }
+
+    const displayName = authUser.displayName || decodedToken.name || '';
+    const nameParts = displayName.trim().split(/\s+/).filter(Boolean);
+    const firstName = userData?.firstName || nameParts[0] || '';
+    const lastName = userData?.lastName || nameParts.slice(1).join(' ');
+    const signInMethod = userData?.signInMethod || 'google';
+    const updatedUser = {
+      ...(userData || {}),
+      uid: userId,
+      email,
+      firstName,
+      lastName,
+      displayName: userData?.displayName || displayName,
+      photoURL: userData?.photoURL || authUser.photoURL || null,
+      walletBalance: userData?.walletBalance || 0,
+      createdAt: userData?.createdAt || new Date().toISOString(),
+      lastLogin: new Date().toISOString(),
+      isAdmin: userData?.isAdmin || email === (process.env.ADMIN_EMAIL || '').toLowerCase(),
+      pricingGroup: userData?.pricingGroup || 'regular',
+      suspended: userData?.suspended || false,
+      authMethod: userData?.authMethod || 'firebase',
+      signInMethod
+    };
+
+    if (!userData) {
+      updatedUser.referralCode = await generateUniqueReferralCode();
+      await userRef.set(updatedUser);
+      await admin.database().ref('userLogs').push().set({
+        userId,
+        action: 'registration',
+        email,
+        authMethod: 'firebase',
+        signInMethod: 'google',
+        referralCode: updatedUser.referralCode,
+        timestamp: new Date().toISOString(),
+        ip: req.ip
+      });
+    } else {
+      await usersRef.child(userId).update({
+        email: updatedUser.email,
+        firstName: updatedUser.firstName,
+        lastName: updatedUser.lastName,
+        displayName: updatedUser.displayName,
+        lastLogin: updatedUser.lastLogin,
+        photoURL: updatedUser.photoURL,
+        signInMethod,
+        authMethod: updatedUser.authMethod
+      });
+    }
+
+    const profileComplete = Boolean(
+      updatedUser.firstName?.trim() &&
+      updatedUser.lastName?.trim() &&
+      validateGhanianPhone(updatedUser.phone || updatedUser.phoneNumber).valid
+    );
+    const requiresProfileCompletion = signInMethod === 'google' && !profileComplete;
+
+    req.session.user = {
+      uid: userId,
+      email: updatedUser.email,
+      displayName: updatedUser.displayName || `${firstName} ${lastName}`.trim(),
+      photoURL: updatedUser.photoURL,
+      isAdmin: updatedUser.isAdmin,
+      signInMethod,
+      profileComplete
+    };
+    req.session.lastActivity = Date.now();
+    req.session.cookie.maxAge = 24 * 60 * 60 * 1000;
+
+    req.session.save(err => {
+      if (err) {
+        console.error('Google login session save error:', err);
+        return res.status(500).json({ success: false, error: 'Unable to start your session' });
+      }
+
+      res.json({
+        success: true,
+        requiresProfileCompletion,
+        redirectUrl: requiresProfileCompletion ? '/profile?setup=google' : '/dashboard'
+      });
+    });
+  } catch (error) {
+    console.error('Google login error:', error);
+    res.status(401).json({ success: false, error: 'Google authentication failed' });
+  }
+});
+
+// Legacy Google Sign-In implementation retained temporarily for reference.
 /*
 app.post('/api/google-login-DEACTIVATED', async (req, res) => {
   try {
@@ -1753,7 +1899,13 @@ app.get('/api/user', requireAuth, async (req, res) => {
       lastName: userData.lastName || null,
       displayName: userData.firstName && userData.lastName ? `${userData.firstName} ${userData.lastName}` : userData.displayName || userData.email || 'User',
       isAdmin: req.session.user.isAdmin || userData.isAdmin || false,
-      pricingGroup: userData.pricingGroup || 'regular'
+      pricingGroup: userData.pricingGroup || 'regular',
+      signInMethod: userData.signInMethod || req.session.user.signInMethod || 'email',
+      profileComplete: Boolean(
+        userData.firstName?.trim() &&
+        userData.lastName?.trim() &&
+        validateGhanianPhone(userData.phone || userData.phoneNumber).valid
+      )
     });
 
     console.log('✅ User data response:', { uid: user.uid, email: user.email, isAdmin: user.isAdmin });
@@ -1780,7 +1932,13 @@ app.get('/api/profile', requireAuth, async (req, res) => {
       firstName: userData.firstName || '',
       lastName: userData.lastName || '',
       email: userData.email || '',
-      phone: userData.phone || '',
+      phone: userData.phone || userData.phoneNumber || '',
+      signInMethod: userData.signInMethod || req.session.user.signInMethod || 'email',
+      profileComplete: Boolean(
+        userData.firstName?.trim() &&
+        userData.lastName?.trim() &&
+        validateGhanianPhone(userData.phone || userData.phoneNumber).valid
+      ),
       walletBalance: userData.walletBalance || 0,
       createdAt: userData.createdAt || null,
       lastLogin: userData.lastLogin || null,
@@ -1803,22 +1961,73 @@ app.put('/api/profile/update', requireAuth, async (req, res) => {
   try {
     const uid = req.session.user.uid;
     const { firstName, lastName, phone } = req.body;
+    const userRef = admin.database().ref('users/' + uid);
+    const userSnapshot = await userRef.once('value');
+    const userData = userSnapshot.val() || {};
+    const signInMethod = userData.signInMethod || req.session.user.signInMethod || 'email';
+    const submittedPhone = typeof phone === 'string' ? phone.trim() : '';
 
     // Validate input
-    if (!firstName || !lastName) {
+    if (typeof firstName !== 'string' || !firstName.trim() ||
+        typeof lastName !== 'string' || !lastName.trim()) {
       return res.status(400).json({ success: false, error: 'First name and last name are required' });
     }
 
-    // Update user data in Firebase
-    await admin.database().ref('users/' + uid).update({
+    const storedPhone = userData.phone || userData.phoneNumber || '';
+    if (signInMethod === 'google' && !submittedPhone && !storedPhone) {
+      return res.status(400).json({ success: false, error: 'A phone number is required to complete your Google account profile' });
+    }
+
+    const phoneToSave = submittedPhone || storedPhone;
+    let normalizedPhone = phoneToSave;
+    if (phoneToSave) {
+      const phoneValidation = validateGhanianPhone(phoneToSave);
+      if (!phoneValidation.valid) {
+        return res.status(400).json({ success: false, error: phoneValidation.error });
+      }
+      normalizedPhone = phoneValidation.normalized;
+
+      if (normalizedPhone !== userData.phone) {
+        const phoneBlacklistCheck = await validatePhoneSignup(normalizedPhone);
+        if (!phoneBlacklistCheck.valid) {
+          await logBlockedPhoneAttempt(normalizedPhone, 'profile_update', uid, {
+            email: userData.email || req.session.user.email,
+            ip: req.ip,
+            userAgent: req.get('user-agent')
+          });
+          return res.status(403).json({ success: false, error: phoneBlacklistCheck.error });
+        }
+      }
+    }
+
+    const profileComplete = Boolean(
+      firstName.trim() &&
+      lastName.trim() &&
+      validateGhanianPhone(normalizedPhone).valid
+    );
+    const updates = {
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      phone: phone ? phone.trim() : ''
-    });
+      phone: normalizedPhone
+    };
+    if (profileComplete && signInMethod === 'google') {
+      updates.profileCompletedAt = new Date().toISOString();
+    }
+    await userRef.update(updates);
+
+    req.session.user.signInMethod = signInMethod;
+    req.session.user.profileComplete = profileComplete;
+    req.session.user.displayName = `${firstName.trim()} ${lastName.trim()}`;
 
     console.log(`✏️ Profile updated for user ${uid}`);
 
-    res.json({ success: true, message: 'Profile updated successfully' });
+    req.session.save(err => {
+      if (err) {
+        console.error('Profile update session save error:', err);
+        return res.status(500).json({ success: false, error: 'Profile saved, but session update failed. Please sign in again.' });
+      }
+      res.json({ success: true, message: 'Profile updated successfully', profileComplete });
+    });
   } catch (err) {
     console.error('Update profile error:', err);
     res.status(500).json({ success: false, error: 'Failed to update profile' });
@@ -1988,7 +2197,38 @@ app.post('/api/send-notification', requireAdmin, async (req, res) => {
       }
     }
 
-    res.json({ success: true, notification: notif });
+    const usersSnap = await admin.database().ref('users').once('value');
+    const users = usersSnap.val() || {};
+    const smsMessage = [notif.title, notif.body].filter(Boolean).join(': ');
+    let smsDelivery;
+    if (!process.env.WIGAL_API_KEY || !process.env.WIGAL_USERNAME) {
+      const deliverySummary = collectSmsRecipients(users);
+      smsDelivery = {
+        requested: deliverySummary.requested,
+        recipients: deliverySummary.recipients,
+        missingPhone: deliverySummary.missingPhone,
+        invalidPhone: deliverySummary.invalidPhone
+      };
+      smsDelivery.failed = smsDelivery.recipients;
+      smsDelivery.error = 'SMS provider credentials are not configured';
+      console.error('Admin notification SMS skipped: WIGAL_API_KEY and/or WIGAL_USERNAME is missing');
+    } else {
+      smsDelivery = await sendSmsToUsers(users, smsMessage, sendProviderSms, {
+        concurrency: 8,
+        onFailure: (userId, error) => {
+          console.error('Admin notification SMS failed for user:', userId, error?.message || error);
+        }
+      });
+    }
+
+    res.json({
+      success: true,
+      notification: notif,
+      delivery: {
+        push: { targeted: tokens.length },
+        sms: smsDelivery
+      }
+    });
   } catch (err) {
     console.error('Send notification error:', err);
     res.status(500).json({ success: false, error: err.message });
