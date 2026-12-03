@@ -458,9 +458,8 @@ app.use(session({
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
-  // Changed session cookie secure flag to allow HTTP in development (secure: NODE_ENV === 'production')
   cookie: {
-    secure: process.env.NODE_ENV === 'production', // Only require HTTPS in production
+    secure: 'auto',
     httpOnly: true,
     sameSite: 'lax',
     maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days (was 30 minutes, now more practical)
@@ -1117,7 +1116,7 @@ app.get('/api/check-auth', (req, res) => {
 app.post('/api/login', async (req, res) => {
   try {
     console.log('🔓 [LOGIN] Request received');
-    console.log('🔓 [LOGIN] Body:', req.body);
+    console.log('🔓 [LOGIN] Request body received');
     console.log('🔓 [LOGIN] Headers:', req.headers['content-type']);
     
     let { email, password, rememberMe, isAdminLogin } = req.body;
@@ -1133,7 +1132,7 @@ app.post('/api/login', async (req, res) => {
     
     if (!email || !password) {
       console.log('❌ Missing email or password');
-      console.log('❌ Debug - email:', email, 'password:', password);
+      console.log('❌ Debug - missing fields:', { email: !email, password: !password });
       return res.status(400).json({ 
         success: false, 
         error: 'Email and password are required' 
@@ -1141,8 +1140,11 @@ app.post('/api/login', async (req, res) => {
     }
 
     // Check for admin credentials first (works from either login.html or admin-login.html)
-    if ((email === process.env.ADMIN_EMAIL || email.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase()) &&
-        password === process.env.ADMIN_PASSWORD) {
+    const adminEmail = process.env.ADMIN_EMAIL;
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    if (adminEmail && adminPassword &&
+        email.toLowerCase() === adminEmail.toLowerCase() &&
+        password === adminPassword) {
       console.log('🔑 Admin login detected for:', email);
       // Admin credentials match
       console.log('✅ Admin credentials match');
